@@ -210,13 +210,18 @@ if (!phoneNumber.startsWith('+')) {
 phoneNumber = `+${phoneNumber}`
 }
 } while (!await isValidPhoneNumber(phoneNumber))
-rl.close()
 addNumber = phoneNumber.replace(/\D/g, '')
+}
+rl.close()
 setTimeout(async () => {
+try {
 let codeBot = await conn.requestPairingCode(addNumber)
 codeBot = codeBot?.match(/.{1,4}/g)?.join("-") || codeBot
 console.log(chalk.bold.white(chalk.bgMagenta('CÓDIGO DE VINCULACIÓN:')), chalk.bold.white(chalk.white(codeBot)))
-}, 2000)
+} catch (e) {
+console.log(chalk.bold.red('Error generando código:'), e?.message || e)
+}
+}, 3000)
 }}}
 }
 
