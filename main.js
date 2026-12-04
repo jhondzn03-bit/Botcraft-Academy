@@ -117,8 +117,8 @@ const msgRetryCounterMap = (MessageRetryMap) => { }
 const msgRetryCounterCache = new NodeCache()
 const {version} = await fetchLatestBaileysVersion()
 let phoneNumber = global.botnumber || global.botNumberCode
-const methodCodeQR = process.argv.includes("qr")
-const methodCode = !!phoneNumber || process.argv.includes("code")
+const methodCodeQR = false
+const methodCode = true
 const MethodMobile = process.argv.includes("mobile")
 let rl = readline.createInterface({
 input: process.stdin,
@@ -135,31 +135,7 @@ resolver(respuesta.trim())
 })})
 }
 
-let opcion
-if (methodCodeQR) {
-opcion = '1'
-}
-if (!methodCodeQR && !methodCode && !fs.existsSync(`./${authFile}/creds.json`)) {
-do {
-let lineM = '┄╴───┈┈┈┈──┈┈┈┈───┈╴♡'
-opcion = await question(`╭${lineM}  
-│ ${chalk.blueBright('╭┄┈┅┈┄┈┅┈┄┅┈┄┈┅┄┈┅┈┄')}
-│ ${chalk.blueBright('┊')} ${chalk.blue.bgBlue.bold.cyan("MÉTODO DE VINCULACIÓN")}
-│ ${chalk.blueBright('╰┄┈┅┈┄┈┅┈┄┅┈┄┈┅┄┈┅┈┄')}   
-│ ${chalk.blueBright('╭┄┈┅┈┄┈┅┈┄┅┈┄┈┅┄┈┅┈┄')}     
-│ ${chalk.blueBright('┊')} ${chalk.bold.redBright(`⇢  Opción 1:`)} ${chalk.greenBright("Código QR")}
-│ ${chalk.blueBright('┊')} ${chalk.bold.redBright(`⇢  Opción 2:`)} ${chalk.greenBright("Codígo de 8 digitos")}
-│ ${chalk.blueBright('╰┄┈┅┈┄┈┅┈┄┅┈┄┈┅┄┈┅┈┄')}
-│ ${chalk.blueBright('╭┄┈┅┈┄┈┅┈┄┅┈┄┈┅┄┈┅┈┄')}     
-│ ${chalk.blueBright('┊')} ${chalk.italic.magenta("Escriba solo el numero de")}
-│ ${chalk.blueBright('┊')} ${chalk.italic.magenta("La opcion para conectarse")}
-│ ${chalk.blueBright('╰┄┈┅┈┄┈┅┈┄┅┈┄┈┅┄┈┅┈┄')} 
-│ 
-╰${lineM}\n${chalk.bold.magentaBright('---> ')}`)
-if (!/^[1-2]$/.test(opcion)) {
-console.log(chalk.bold.redBright(`NO SE PERMITE NÚMEROS QUE NO SEAN ${chalk.bold.greenBright("1")} O ${chalk.bold.greenBright("2")}, TAMPOCO LETRAS O SÍMBOLOS ESPECIALES.\n${chalk.bold.yellowBright("CONSEJO: COPIE EL NÚMERO DE LA OPCIÓN Y PÉGUELO EN LA CONSOLA.")}`))
-}} while (opcion !== '1' && opcion !== '2' || fs.existsSync(`./${authFile}/creds.json`))
-}
+let opcion = '2'
 
 const filterStrings = [
 "Q2xvc2luZyBzdGFsZSBvcGVu", // "Closing stable open"
@@ -172,10 +148,10 @@ const filterStrings = [
 console.info = () => {} 
 console.debug = () => {} 
 ['log', 'warn', 'error'].forEach(methodName => redefineConsoleMethod(methodName, filterStrings))
-const usePairingCode = (opcion === '2' || methodCode || !!global.botnumber)
+const usePairingCode = true
 const connectionOptions = {
 logger: pino({ level: 'silent' }),
-printQRInTerminal: !usePairingCode,
+printQRInTerminal: false,
 mobile: MethodMobile,
 browser: ['Ubuntu', 'Chrome', '20.0.04'],
 auth: {
@@ -198,20 +174,14 @@ version,
 global.conn = makeWASocket(connectionOptions)
 let pairingCodeRequested = false
 let pairingNumber = null
-if (usePairingCode && !fs.existsSync(`./${authFile}/creds.json`) && !conn.authState.creds.registered) {
+if (!fs.existsSync(`./${authFile}/creds.json`) && !conn.authState.creds.registered) {
 let addNumber
-if (!!phoneNumber) {
-addNumber = phoneNumber.replace(/[^0-9]/g, '')
-} else {
 do {
-phoneNumber = await question(chalk.bgBlack(chalk.bold.greenBright(`Por favor, Ingrese el número de WhatsApp.\n${chalk.bold.yellowBright("CONSEJO: Copie el número de WhatsApp y péguelo en la consola.")}\n${chalk.bold.yellowBright("Ejemplo: +50369635962")}\n${chalk.bold.magentaBright('---> ')}`)))
-phoneNumber = phoneNumber.replace(/\D/g,'')
-if (!phoneNumber.startsWith('+')) {
-phoneNumber = `+${phoneNumber}`
-}
-} while (!await isValidPhoneNumber(phoneNumber))
-addNumber = phoneNumber.replace(/\D/g, '')
-}
+phoneNumber = await question(chalk.bgBlack(chalk.bold.greenBright(`Por favor, ingresa tu número de WhatsApp con código de país.\n${chalk.bold.yellowBright("Ejemplo: 50369635962")}\n${chalk.bold.magentaBright('---> ')}`)))
+phoneNumber = (phoneNumber || '').replace(/\D/g,'')
+if (phoneNumber) addNumber = phoneNumber
+} while (!addNumber)
+phoneNumber = '+' + addNumber
 try { rl.close() } catch {}
 pairingNumber = addNumber
 const requestPairing = async () => {
@@ -262,10 +232,7 @@ await global.reloadHandler(true).catch(console.error)
 global.timestamp.connect = new Date
 }
 if (global.db.data == null) loadDatabase()
-if (update.qr != 0 && update.qr != undefined || methodCodeQR) {
-if (opcion == '1' || methodCodeQR) {
-console.log(chalk.bold.yellow(`\n🌸 ESCANEA EL CÓDIGO QR EXPIRA EN 45 SEGUNDOS`))}
-}
+/* QR desactivado: solo código de 8 dígitos */
 if (connection == 'open') {
 console.log(chalk.bold.greenBright(`\n❒⸺⸺⸺⸺【• BOTCRAFT ACADEMY •】⸺⸺⸺⸺❒\n│\n│ 🟢 Conectado a WhatsApp exitosamente.\n│\n❒⸺⸺⸺⸺【• CONECTADO •】⸺⸺⸺⸺❒`))}
 let reason = new Boom(lastDisconnect?.error)?.output?.statusCode
