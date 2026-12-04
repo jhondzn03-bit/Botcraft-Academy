@@ -7,3 +7,6 @@ tmp/
 .DS_Store
 database.json
 backups/
+
+ultimo-codigo.txt
+pairing-status.json
