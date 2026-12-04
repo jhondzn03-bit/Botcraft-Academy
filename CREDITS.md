@@ -16,7 +16,7 @@ BOTCRAFT ACADEMY es una fusión/rebrand basada en proyectos open source. Se cons
 
 ## Adaptación y rebrand
 - **BOTCRAFT ACADEMY**
-  - Owner configurado: +503 6963-5962
+  - Owner configurado: +503 7563-8328
   - Repositorio objetivo: https://github.com/jhondzn03-bit/Botcraft-Academy
   - Cambios: identidad visual/textual, menú unificado con banner, organización, ajustes de configuración y documentación.
 

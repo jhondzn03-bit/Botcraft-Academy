@@ -12,7 +12,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
         let userName = m.pushName || 'Usuario'
 
     // Definir valores de pack y autor
-    let packName = args[0] || 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50369635962'
+    let packName = args[0] || 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50375638328'
     let authorName = args[1] || `\n\n☕ Bᴏᴛ:\n↳ お BOTCRAFT ACADEMY\n\n🍨 Usᴜᴀʀɪᴏ:\n↳${userName}`
 
     if (/video/g.test(mime)) {
