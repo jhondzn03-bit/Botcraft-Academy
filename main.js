@@ -153,7 +153,7 @@ const connectionOptions = {
 logger: pino({ level: 'silent' }),
 printQRInTerminal: false,
 mobile: MethodMobile,
-browser: ['Ubuntu', 'Chrome', '20.0.04'],
+browser: Browsers.ubuntu('Chrome'),
 auth: {
 creds: state.creds,
 keys: makeCacheableSignalKeyStore(state.keys, Pino({ level: "fatal" }).child({ level: "fatal" })),
@@ -174,32 +174,41 @@ version,
 global.conn = makeWASocket(connectionOptions)
 let pairingCodeRequested = false
 let pairingNumber = null
+async function requestPairingCode() {
+  if (pairingCodeRequested || conn.authState.creds.registered || !pairingNumber) return;
+  pairingCodeRequested = true;
+  try {
+    await new Promise(r => setTimeout(r, 2500));
+    let code = await conn.requestPairingCode(pairingNumber);
+    code = (code?.match(/.{1,4}/g)?.join('-') || code || '').toUpperCase();
+    try { fs.writeFileSync('./ultimo-codigo.txt', code + '\n'); } catch {}
+    try { cp.spawnSync('termux-clipboard-set', [code], { stdio: 'ignore' }); } catch {}
+    console.log('');
+    console.log(chalk.bold.white(chalk.bgMagenta('  CÓDIGO DE VINCULACIÓN  ')));
+    console.log(chalk.bold.greenBright('  Código: ' + code));
+    console.log(chalk.bold.yellow('  Número: +' + pairingNumber));
+    console.log('');
+    console.log(chalk.cyan('1. Abre WhatsApp en tu teléfono'));
+    console.log(chalk.cyan('2. Dispositivos vinculados > Vincular un dispositivo'));
+    console.log(chalk.cyan('3. Vincular con número de teléfono'));
+    console.log(chalk.cyan('4. Ingresa el código y espera la conexión'));
+    console.log(chalk.gray('Mantén este proceso abierto hasta completar la vinculación.'));
+  } catch (e) {
+    pairingCodeRequested = false;
+    console.log(chalk.bold.red('No se pudo generar el código:'), e?.message || e);
+  }
+}
 if (!fs.existsSync(`./${authFile}/creds.json`) && !conn.authState.creds.registered) {
-let addNumber
-do {
-phoneNumber = await question(chalk.bgBlack(chalk.bold.greenBright(`Por favor, ingresa tu número de WhatsApp con código de país.\n${chalk.bold.yellowBright("Ejemplo: 50369635962")}\n${chalk.bold.magentaBright('---> ')}`)))
-phoneNumber = (phoneNumber || '').replace(/\D/g,'')
-if (phoneNumber) addNumber = phoneNumber
-} while (!addNumber)
-phoneNumber = '+' + addNumber
-try { rl.close() } catch {}
-pairingNumber = addNumber
-const requestPairing = async () => {
-if (pairingCodeRequested || conn.authState.creds.registered || !pairingNumber) return
-pairingCodeRequested = true
-try {
-let codeBot = await conn.requestPairingCode(pairingNumber)
-codeBot = codeBot?.match(/.{1,4}/g)?.join("-") || codeBot
-console.log(chalk.bold.white(chalk.bgMagenta('CÓDIGO DE VINCULACIÓN:')), chalk.bold.white(chalk.white(codeBot)))
-console.log(chalk.bold.yellow(`Número: +${pairingNumber}`))
-console.log(chalk.bold.yellow('Ingresa este código en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono.'))
-console.log(chalk.bold.cyan('Mantén este proceso abierto hasta completar la vinculación.'))
-} catch (e) {
-pairingCodeRequested = false
-console.log(chalk.bold.red('Error generando código:'), e?.message || e)
-}
-}
-global.requestPairing = requestPairing
+  let addNumber
+  do {
+    phoneNumber = await question(chalk.bgBlack(chalk.bold.greenBright(`Ingresa tu número de WhatsApp con código de país.\n${chalk.bold.yellowBright("Ejemplo: 50369635962")}\n${chalk.bold.magentaBright('---> ')}`)))
+    phoneNumber = (phoneNumber || '').replace(/\D/g,'')
+    if (phoneNumber) addNumber = phoneNumber
+  } while (!addNumber)
+  phoneNumber = '+' + addNumber
+  try { rl.close() } catch {}
+  pairingNumber = addNumber
+  global.requestPairing = requestPairingCode
 }
 
 conn.isInit = false
@@ -220,10 +229,11 @@ const {connection, lastDisconnect, isNewLogin, qr} = update
 global.stopped = connection
 if (isNewLogin) conn.isInit = true
 if (qr && usePairingCode && !conn?.authState?.creds?.registered && typeof global.requestPairing === 'function') {
-  global.requestPairing().catch(console.error)
+  console.log(chalk.cyan('Solicitando código de vinculación...'))
+  setTimeout(() => { global.requestPairing().catch(console.error) }, 2500)
 }
 if (connection === 'connecting' && usePairingCode && !conn?.authState?.creds?.registered && typeof global.requestPairing === 'function') {
-  setTimeout(() => { global.requestPairing().catch(console.error) }, 1500)
+  setTimeout(() => { global.requestPairing().catch(console.error) }, 5000)
 }
 const code = lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.output?.payload?.statusCode
 if (code && code !== DisconnectReason.loggedOut && conn?.ws.socket == null) {
