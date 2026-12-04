@@ -196,6 +196,8 @@ defaultQueryTimeoutMs: undefined,
 version,
 }
 global.conn = makeWASocket(connectionOptions)
+let pairingCodeRequested = false
+let pairingNumber = null
 if (usePairingCode && !fs.existsSync(`./${authFile}/creds.json`) && !conn.authState.creds.registered) {
 let addNumber
 if (!!phoneNumber) {
@@ -211,28 +213,23 @@ phoneNumber = `+${phoneNumber}`
 addNumber = phoneNumber.replace(/\D/g, '')
 }
 try { rl.close() } catch {}
-let pairingRequested = false
+pairingNumber = addNumber
 const requestPairing = async () => {
-if (pairingRequested || conn.authState.creds.registered) return
-pairingRequested = true
+if (pairingCodeRequested || conn.authState.creds.registered || !pairingNumber) return
+pairingCodeRequested = true
 try {
-await new Promise(r => setTimeout(r, 2500))
-let codeBot = await conn.requestPairingCode(addNumber)
+let codeBot = await conn.requestPairingCode(pairingNumber)
 codeBot = codeBot?.match(/.{1,4}/g)?.join("-") || codeBot
 console.log(chalk.bold.white(chalk.bgMagenta('CÓDIGO DE VINCULACIÓN:')), chalk.bold.white(chalk.white(codeBot)))
-console.log(chalk.bold.yellow(`Número: +${addNumber}`))
+console.log(chalk.bold.yellow(`Número: +${pairingNumber}`))
 console.log(chalk.bold.yellow('Ingresa este código en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono.'))
 console.log(chalk.bold.cyan('Mantén este proceso abierto hasta completar la vinculación.'))
 } catch (e) {
-pairingRequested = false
+pairingCodeRequested = false
 console.log(chalk.bold.red('Error generando código:'), e?.message || e)
 }
 }
-conn.ev.on('connection.update', (u) => {
-const { connection } = u || {}
-if (connection === 'connecting' || connection === 'open' || u?.qr) requestPairing().catch(console.error)
-})
-setTimeout(() => { requestPairing().catch(console.error) }, 4000)
+global.requestPairing = requestPairing
 }
 
 conn.isInit = false
@@ -249,9 +246,15 @@ if (store) {
 conversation: 'SimpleBot',
 }}
 async function connectionUpdate(update) {  
-const {connection, lastDisconnect, isNewLogin} = update
+const {connection, lastDisconnect, isNewLogin, qr} = update
 global.stopped = connection
 if (isNewLogin) conn.isInit = true
+if (qr && usePairingCode && !conn?.authState?.creds?.registered && typeof global.requestPairing === 'function') {
+  global.requestPairing().catch(console.error)
+}
+if (connection === 'connecting' && usePairingCode && !conn?.authState?.creds?.registered && typeof global.requestPairing === 'function') {
+  setTimeout(() => { global.requestPairing().catch(console.error) }, 1500)
+}
 const code = lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.output?.payload?.statusCode
 if (code && code !== DisconnectReason.loggedOut && conn?.ws.socket == null) {
 await global.reloadHandler(true).catch(console.error)
@@ -288,6 +291,11 @@ console.log(chalk.bold.yellowBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄�
 await global.reloadHandler(true).catch(console.error) //process.send('reset')
 } else {
 console.log(chalk.bold.redBright(`\n⚠️❗ RAZON DE DESCONEXIÓN DESCONOCIDA: ${reason || 'No encontrado'} >> ${connection || 'No encontrado'}`))
+if (conn?.authState?.creds?.registered) {
+  await global.reloadHandler(true).catch(console.error)
+} else {
+  console.log(chalk.bold.yellow('Esperando vinculación... mantén el proceso abierto e ingresa el código si ya fue mostrado.'))
+}
 }}
 }
 process.on('uncaughtException', console.error);
