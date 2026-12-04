@@ -337,49 +337,51 @@ if (connection === 'connecting' && usePairingCode && !conn?.authState?.creds?.re
   setTimeout(() => { global.requestPairing().catch(console.error) }, 5000)
 }
 const code = lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.output?.payload?.statusCode
-if (code && code !== DisconnectReason.loggedOut && global.conn?.ws?.socket == null) {
-await global.reloadHandler(true).catch(console.error)
-
-global.timestamp.connect = new Date
+if (code && code !== DisconnectReason.loggedOut && global.conn?.ws?.socket == null && conn?.authState?.creds?.registered) {
+  await global.reloadHandler(true).catch(console.error)
+  global.timestamp.connect = new Date
 }
 if (global.db.data == null) loadDatabase()
 /* QR desactivado: solo código de 8 dígitos */
 if (connection == 'open') {
-setPairingStatus('connected', 'Dispositivo vinculado y conectado correctamente.', { number: pairingNumber ? ('+'+pairingNumber) : (global.pairing?.number||'') , code: '' })
-console.log(chalk.bold.greenBright(`\n❒⸺⸺⸺⸺【• BOTCRAFT ACADEMY •】⸺⸺⸺⸺❒\n│\n│ 🟢 Conectado a WhatsApp exitosamente.\n│\n❒⸺⸺⸺⸺【• CONECTADO •】⸺⸺⸺⸺❒`))}
+  setPairingStatus('connected', 'Dispositivo vinculado y conectado correctamente.', { number: pairingNumber ? ('+'+pairingNumber) : (global.pairing?.number||'') , code: '' })
+  console.log(chalk.bold.greenBright(`\n❒⸺⸺⸺⸺【• BOTCRAFT ACADEMY •】⸺⸺⸺⸺❒\n│\n│ 🟢 Conectado a WhatsApp exitosamente.\n│\n❒⸺⸺⸺⸺【• CONECTADO •】⸺⸺⸺⸺❒`))
+}
 let reason = new Boom(lastDisconnect?.error)?.output?.statusCode
 if (connection === 'close') {
-if (!global.conn?.authState?.creds?.registered && global.pairing?.status !== 'generating') {
-  const reasonText = new Boom(lastDisconnect?.error)?.output?.statusCode || 'desconocida'
-  setPairingStatus('error', 'No se pudo vincular el dispositivo (conexión cerrada: ' + reasonText + '). Genera un nuevo código.', { error: String(reasonText) })
+  const registered = !!conn?.authState?.creds?.registered
+  if (!registered && global.pairing?.status !== 'generating') {
+    const reasonText = reason || 'desconocida'
+    setPairingStatus('error', 'No se pudo vincular el dispositivo (código ' + reasonText + '). Pulsa "Regenerar código" para intentar de nuevo.', { error: String(reasonText) })
+  }
+  if (reason === DisconnectReason.badSession) {
+    console.log(chalk.bold.yellow(`⚠️ Sesión inválida. Borra ${global.authFile} o usa "Regenerar código".`))
+    if (!registered) setPairingStatus('error', 'Sesión inválida. Regenera el código para crear una sesión nueva.', { error: 'bad_session' })
+  } else if (reason === DisconnectReason.connectionClosed) {
+    console.log(chalk.bold.magentaBright("⚠️ Conexión cerrada."))
+    if (registered) await global.reloadHandler(true).catch(console.error)
+  } else if (reason === DisconnectReason.connectionLost) {
+    console.log(chalk.bold.blueBright("⚠️ Conexión perdida con el servidor."))
+    if (registered) await global.reloadHandler(true).catch(console.error)
+  } else if (reason === DisconnectReason.connectionReplaced) {
+    console.log(chalk.bold.yellowBright("⚠️ Conexión reemplazada por otra sesión. Cierra la otra sesión."))
+  } else if (reason === DisconnectReason.loggedOut) {
+    console.log(chalk.bold.redBright(`⚠️ Sesión cerrada por WhatsApp (401). Borra ${global.authFile} y genera un código nuevo.`))
+    try { fs.rmSync('./' + authFile, { recursive: true, force: true }) } catch {}
+    if (!registered) setPairingStatus('error', 'WhatsApp cerró la sesión (401). Genera un código nuevo desde el panel.', { error: 'logged_out' })
+    // No recargar en bucle cuando no está registrado; el usuario debe regenerar.
+  } else if (reason === DisconnectReason.restartRequired) {
+    console.log(chalk.bold.cyanBright("🌸 Reinicio requerido por WhatsApp, reconectando..."))
+    await global.reloadHandler(true).catch(console.error)
+  } else if (reason === DisconnectReason.timedOut) {
+    console.log(chalk.bold.yellowBright("⌛ Tiempo de conexión agotado."))
+    if (registered) await global.reloadHandler(true).catch(console.error)
+  } else {
+    console.log(chalk.bold.redBright(`⚠️ Desconexión: ${reason || 'desconocida'}`))
+    if (registered) await global.reloadHandler(true).catch(console.error)
+    else console.log(chalk.bold.yellow('Vinculación no completada. Abre el panel y pulsa "Regenerar código".'))
+  }
 }
-if (reason === DisconnectReason.badSession) {
-console.log(chalk.bold.cyanBright("⚠️ SIN CONEXIÓN, BORRE LA CARPETA ${global.authFile} Y ESCANEA EL CÓDIGO QR ⚠️"))
-} else if (reason === DisconnectReason.connectionClosed) {
-console.log(chalk.bold.magentaBright("╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☹\n┆ ⚠️ CONEXION CERRADA, RECONECTANDO....\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☹"))
-await global.reloadHandler(true).catch(console.error)
-} else if (reason === DisconnectReason.connectionLost) {
-console.log(chalk.bold.blueBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☂\n┆ ⚠️ CONEXIÓN PERDIDA CON EL SERVIDOR, RECONECTANDO....\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☂`))
-await global.reloadHandler(true).catch(console.error)
-} else if (reason === DisconnectReason.connectionReplaced) {
-console.log(chalk.bold.yellowBright("╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✗\n┆ ⚠️ CONEXIÓN REEMPLAZADA, SE HA ABIERTO OTRA NUEVA SESION, POR FAVOR, CIERRA LA SESIÓN ACTUAL PRIMERO.\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✗"))
-} else if (reason === DisconnectReason.loggedOut) {
-console.log(chalk.bold.redBright(`\n⚠️ Sesión cerrada. Borra la carpeta ${global.authFile} y vuelve a vincular con código de 8 dígitos.`))
-await global.reloadHandler(true).catch(console.error)
-} else if (reason === DisconnectReason.restartRequired) {
-console.log(chalk.bold.cyanBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✓\n┆ 🌸 CONECTANDO AL SERVIDOR...\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✓`))
-await global.reloadHandler(true).catch(console.error)
-} else if (reason === DisconnectReason.timedOut) {
-console.log(chalk.bold.yellowBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ▸\n┆ ⌛ TIEMPO DE CONEXIÓN AGOTADO, RECONECTANDO....\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ▸`))
-await global.reloadHandler(true).catch(console.error) //process.send('reset')
-} else {
-console.log(chalk.bold.redBright(`\n⚠️❗ RAZON DE DESCONEXIÓN DESCONOCIDA: ${reason || 'No encontrado'} >> ${connection || 'No encontrado'}`))
-if (conn?.authState?.creds?.registered) {
-  await global.reloadHandler(true).catch(console.error)
-} else {
-  console.log(chalk.bold.yellow('Esperando vinculación... mantén el proceso abierto e ingresa el código si ya fue mostrado.'))
-}
-}}
 }
 process.on('uncaughtException', console.error);
 
