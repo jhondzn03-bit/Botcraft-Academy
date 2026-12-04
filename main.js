@@ -172,33 +172,31 @@ const filterStrings = [
 console.info = () => {} 
 console.debug = () => {} 
 ['log', 'warn', 'error'].forEach(methodName => redefineConsoleMethod(methodName, filterStrings))
+const usePairingCode = (opcion === '2' || methodCode || !!global.botnumber)
 const connectionOptions = {
 logger: pino({ level: 'silent' }),
-printQRInTerminal: opcion == '1' ? true : methodCodeQR ? true : false,
-mobile: MethodMobile, 
-browser: opcion == '1' ? ['Botcraft-Academy', 'Edge', '20.0.04'] : methodCodeQR ? ['Botcraft-Academy', 'Edge', '20.0.04'] : ["Ubuntu", "Chrome", "20.0.04"],
+printQRInTerminal: !usePairingCode,
+mobile: MethodMobile,
+browser: ['Ubuntu', 'Chrome', '20.0.04'],
 auth: {
 creds: state.creds,
 keys: makeCacheableSignalKeyStore(state.keys, Pino({ level: "fatal" }).child({ level: "fatal" })),
 },
-markOnlineOnConnect: true, 
-generateHighQualityLinkPreview: true, 
+markOnlineOnConnect: true,
+generateHighQualityLinkPreview: true,
 syncFullHistory: false,
 getMessage: async (clave) => {
 let jid = jidNormalizedUser(clave.remoteJid)
 let msg = await store.loadMessage(jid, clave.id)
 return msg?.message || ""
 },
-msgRetryCounterCache, // Resolver mensajes en espera
-msgRetryCounterMap, // Determinar si se debe volver a intentar enviar un mensaje o no
+msgRetryCounterCache,
+msgRetryCounterMap,
 defaultQueryTimeoutMs: undefined,
-version: [2, 3000, 1015901307],
+version,
 }
 global.conn = makeWASocket(connectionOptions)
-if (!fs.existsSync(`./${authFile}/creds.json`)) {
-if (opcion === '2' || methodCode) {
-opcion = '2'
-if (!conn.authState.creds.registered) {
+if (usePairingCode && !fs.existsSync(`./${authFile}/creds.json`) && !conn.authState.creds.registered) {
 let addNumber
 if (!!phoneNumber) {
 addNumber = phoneNumber.replace(/[^0-9]/g, '')
@@ -212,17 +210,29 @@ phoneNumber = `+${phoneNumber}`
 } while (!await isValidPhoneNumber(phoneNumber))
 addNumber = phoneNumber.replace(/\D/g, '')
 }
-rl.close()
-setTimeout(async () => {
+try { rl.close() } catch {}
+let pairingRequested = false
+const requestPairing = async () => {
+if (pairingRequested || conn.authState.creds.registered) return
+pairingRequested = true
 try {
+await new Promise(r => setTimeout(r, 2500))
 let codeBot = await conn.requestPairingCode(addNumber)
 codeBot = codeBot?.match(/.{1,4}/g)?.join("-") || codeBot
 console.log(chalk.bold.white(chalk.bgMagenta('CÓDIGO DE VINCULACIÓN:')), chalk.bold.white(chalk.white(codeBot)))
+console.log(chalk.bold.yellow(`Número: +${addNumber}`))
+console.log(chalk.bold.yellow('Ingresa este código en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono.'))
+console.log(chalk.bold.cyan('Mantén este proceso abierto hasta completar la vinculación.'))
 } catch (e) {
+pairingRequested = false
 console.log(chalk.bold.red('Error generando código:'), e?.message || e)
 }
-}, 3000)
-}}}
+}
+conn.ev.on('connection.update', (u) => {
+const { connection } = u || {}
+if (connection === 'connecting' || connection === 'open' || u?.qr) requestPairing().catch(console.error)
+})
+setTimeout(() => { requestPairing().catch(console.error) }, 4000)
 }
 
 conn.isInit = false
