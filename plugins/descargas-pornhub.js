@@ -18,7 +18,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
       let img = await q.download?.()
       if (!img) throw m.reply(`*[ ℹ️ ] Responde a un Vídeo con el comando:* _${usedPrefix + command}_`)
 
-      let packName = 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50375638328'
+      let packName = 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50369635962'
       let authorName = `\n\n☕ Bᴏᴛ:\n↳ お BOTCRAFT ACADEMY\n\n🍨 Usᴜᴀʀɪᴏ:\n↳${userName}` // Aquí usamos el nombre del usuario
 
       let stiker = false
@@ -34,13 +34,13 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
       }
       conn.sendFile(m.chat, stiker, 'sticker.webp', '', m, null)
     } else if (/image/g.test(mime)) {
-      let packName = args[0] || 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50375638328'
+      let packName = args[0] || 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50369635962'
       let authorName = args[1] || `\n\n☕ Bᴏᴛ:\n↳ お BOTCRAFT ACADEMY\n\n🍨 Usᴜᴀʀɪᴏ:\n↳${userName}` // Aquí también usamos el nombre del usuario
 
       let img = await q.download?.()
       let stiker = false
       try {
-        /*let pack = 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50375638328'
+        /*let pack = 'ꨴ 🤍꣺ꤪ꤬꤯ꨬꨶ ̷̸̲̼̈́ Hᴇʌᴠ፝֟ᴇлʟʏ Ƭᴇᴀᴍ 彡\n↳@heavenly_team\n\n👹 Iɴғᴏ:\n↳Wa.me/50369635962'
         let author = `\n\n☕ Bᴏᴛ:\n↳ お BOTCRAFT ACADEMY\n\n🍨 Usᴜᴀʀɪᴏ:\n↳${userName}` // Aquí también se coloca el nombre
 */
         stiker = await addExif(img, packName, authorName)

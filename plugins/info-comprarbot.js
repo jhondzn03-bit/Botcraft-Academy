@@ -12,7 +12,7 @@ global.ComprarBot = `
 https://chat.whatsapp.com/BiMD1YYaFox8wqYyEBx0so
 
   ᰰ᷒☃️᪤ ᥴrᥱᥲ֟፝ძ͟᥆r ::
-_wa.me//50375638328_
+_wa.me//50369635962_
 
 ·˚ ༘₊· ͟͟͞͞꒰𝐌𝐄𝐓𝐎𝐃𝐎𝐒 𝐃 𝐏𝐀𝐆𝐎 🛍
 _- Mercado pago_

@@ -11,7 +11,7 @@ let handler = async (m, { conn, usedPrefix }) => {
     const pkg = require('../package.json')
     const botname = global.botname || 'BOTCRAFT ACADEMY'
     const dev = global.dev || 'By BOTCRAFT ACADEMY'
-    const owner = (global.owner?.[0]?.[0] || '50375638328')
+    const owner = (global.owner?.[0]?.[0] || '50369635962')
     const ownerFmt = owner.startsWith('+') ? owner : `+${owner}`
     const user = '@' + m.sender.split('@')[0]
     const tz = 'America/El_Salvador'

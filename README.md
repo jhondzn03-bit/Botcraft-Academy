@@ -62,7 +62,7 @@ Edita `config.js`:
 - `global.botname`, `global.packname`, `global.author`, etc.
 - `global.group` / `global.canal`: enlaces informativos.
 
-**Owner configurado:** `+503 7563-8328`
+**Owner configurado:** `+503 6963-5962`
 
 ## 📁 Estructura del proyecto
 
@@ -109,5 +109,5 @@ Este proyecto no está afiliado a WhatsApp ni a Meta. WhatsApp es una marca regi
 ## 👑 Owner
 
 - **BOTCRAFT ACADEMY**
-- WhatsApp: `+503 7563-8328`
+- WhatsApp: `+503 6963-5962`
 - GitHub: https://github.com/jhondzn03-bit/Botcraft-Academy
