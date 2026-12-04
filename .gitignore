@@ -1,0 +1,9 @@
+node_modules/
+BotcraftSession/
+BotcraftJadiBot/
+tmp/
+*.log
+.env
+.DS_Store
+database.json
+backups/
