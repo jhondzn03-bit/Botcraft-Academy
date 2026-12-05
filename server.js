@@ -1,11 +1,13 @@
 import express from 'express'
 import fs from 'fs'
 import path from 'path'
+import chalk from 'chalk'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-export default async function startServer(conn, PORT = process.env.PORT || 3000) {
+export default async function startServer(conn, port = process.env.PORT || process.env.SERVER_PORT || 3000) {
+  const PORT = Number(port?.port || port) || 3000
   const app = global.__pairingApp || express()
   global.__pairingApp = app
   if (global.__pairingServerStarted) return global.__pairingServerStarted
@@ -51,8 +53,20 @@ export default async function startServer(conn, PORT = process.env.PORT || 3000)
 
   app.get('/pairing', (req, res) => res.redirect('/'))
 
-  const server = app.listen(PORT, () => {
-    console.log(`[BOTCRAFT ACADEMY] Panel de vinculación: http://localhost:${PORT}`)
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log('')
+    console.log(chalk.green('════════════════════════════════════════════'))
+    console.log(chalk.green('  BOTCRAFT ACADEMY - PANEL DE VINCULACIÓN'))
+    console.log(chalk.green(`  Abre en tu navegador: http://localhost:${PORT}`))
+    console.log(chalk.green('════════════════════════════════════════════'))
+    console.log('')
+  })
+  server.on('error', (e) => {
+    if (e?.code === 'EADDRINUSE') {
+      console.log(chalk.yellow(`[BOTCRAFT ACADEMY] Puerto ${PORT} ocupado. Prueba: PORT=${PORT + 1} node index.js`))
+    } else {
+      console.log(chalk.yellow('[BOTCRAFT ACADEMY] No se pudo iniciar panel:', e?.message || e))
+    }
   })
   global.__pairingServerStarted = server
   return server
