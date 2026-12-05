@@ -53,21 +53,27 @@ export default async function startServer(conn, port = process.env.PORT || proce
 
   app.get('/pairing', (req, res) => res.redirect('/'))
 
-  const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log('')
-    console.log(chalk.green('════════════════════════════════════════════'))
-    console.log(chalk.green('  BOTCRAFT ACADEMY - PANEL DE VINCULACIÓN'))
-    console.log(chalk.green(`  Abre en tu navegador: http://localhost:${PORT}`))
-    console.log(chalk.green('════════════════════════════════════════════'))
-    console.log('')
+  const listen = (port, triesLeft = 5) => new Promise((resolve) => {
+    const server = app.listen(port, '0.0.0.0', () => {
+      console.log('')
+      console.log(chalk.green('════════════════════════════════════════════'))
+      console.log(chalk.green('  BOTCRAFT ACADEMY - PANEL DE VINCULACIÓN'))
+      console.log(chalk.green(`  Abre en tu navegador: http://localhost:${port}`))
+      console.log(chalk.green('════════════════════════════════════════════'))
+      console.log('')
+      global.__pairingServerStarted = server
+      resolve(server)
+    })
+    server.on('error', (e) => {
+      if (e?.code === 'EADDRINUSE' && triesLeft > 0) {
+        console.log(chalk.yellow(`[BOTCRAFT ACADEMY] Puerto ${port} ocupado, probando ${port + 1}...`))
+        try { server.close() } catch {}
+        setTimeout(() => resolve(listen(port + 1, triesLeft - 1)), 200)
+      } else {
+        console.log(chalk.yellow('[BOTCRAFT ACADEMY] No se pudo iniciar panel:', e?.message || e))
+        resolve(null)
+      }
+    })
   })
-  server.on('error', (e) => {
-    if (e?.code === 'EADDRINUSE') {
-      console.log(chalk.yellow(`[BOTCRAFT ACADEMY] Puerto ${PORT} ocupado. Prueba: PORT=${PORT + 1} node index.js`))
-    } else {
-      console.log(chalk.yellow('[BOTCRAFT ACADEMY] No se pudo iniciar panel:', e?.message || e))
-    }
-  })
-  global.__pairingServerStarted = server
-  return server
+  return await listen(PORT)
 }
