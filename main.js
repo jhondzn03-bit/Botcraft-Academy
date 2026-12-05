@@ -26,27 +26,12 @@ import NodeCache from 'node-cache'
 import pkg from 'google-libphonenumber'
 const { PhoneNumberUtil } = pkg
 const phoneUtil = PhoneNumberUtil.getInstance()
+const { makeInMemoryStore, DisconnectReason, useMultiFileAuthState, MessageRetryMap, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, jidNormalizedUser, Browsers } = await import('@whiskeysockets/baileys')
 const { CONNECTING } = ws
 const { chain } = lodash
 const PORT = process.env.PORT || process.env.SERVER_PORT || 3000
 protoType()
 serialize()
-
-// Panel web inmediato (antes de importar Baileys para que localhost abra siempre)
-global.pairing = { status: 'starting', message: 'Iniciando conexión de WhatsApp...', number: String(global.botnumber || process.env.PAIRING_NUMBER || process.env.BOT_NUMBER || '').replace(/\D/g,''), code: '', updatedAt: Date.now(), error: '' }
-const _earlySet = (status, message = '', extra = {}) => {
-  global.pairing = { ...(global.pairing || {}), status, message, updatedAt: Date.now(), error: status === 'error' ? (extra.error || message) : '', ...extra }
-  try { fs.writeFileSync('./pairing-status.json', JSON.stringify(global.pairing, null, 2)) } catch {}
-}
-global.setPairingStatus = _earlySet
-global.pairingApi = {
-  getStatus: () => ({ ...(global.pairing || {}), registered: !!global.conn?.authState?.creds?.registered }),
-  requestCode: async () => ({ ok:false, error:'El bot aún está iniciando WhatsApp. Espera unos segundos e inténtalo de nuevo.' }),
-  regenerate: async () => ({ ok:false, error:'El bot aún está iniciando WhatsApp. Espera unos segundos e inténtalo de nuevo.' }),
-}
-try { (await import('./server.js')).default(null, PORT) } catch (e) { console.log('[BOTCRAFT] No se pudo iniciar panel:', e?.message || e) }
-
-const { makeInMemoryStore, DisconnectReason, useMultiFileAuthState, MessageRetryMap, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, jidNormalizedUser, Browsers } = await import('@whiskeysockets/baileys')
 global.__filename = function filename(pathURL = import.meta.url, rmPrefix = platform !== 'win32') {
   return rmPrefix ? /file:\/\/\//.test(pathURL) ? fileURLToPath(pathURL) : pathURL : pathToFileURL(pathURL).toString();
 }; global.__dirname = function dirname(pathURL) {
@@ -127,24 +112,20 @@ if (!fs.existsSync(rutaJadiBot)) {
 fs.mkdirSync(rutaJadiBot)
 }
 */
-let {state, saveState, saveCreds} = await useMultiFileAuthState(global.authFile)
-global.saveCreds = saveCreds
 const msgRetryCounterMap = (MessageRetryMap) => { }
 const msgRetryCounterCache = new NodeCache()
-
 let version = [2, 3000, 1015901307]
 try {
   const v = await Promise.race([
     fetchLatestBaileysVersion(),
-    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout obteniendo versión WA')), 8000))
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))
   ])
   if (v?.version) version = v.version
-  console.log(chalk.gray('[BOTCRAFT] Versión WA:', version.join('.')))
-} catch (e) {
-  console.log(chalk.yellow('[BOTCRAFT] No se pudo obtener versión WA, usando versión local:', e?.message || e))
+} catch {
+  // usar versión local si falla la red
 }
-let phoneNumber = process.env.PAIRING_NUMBER || process.env.BOT_NUMBER || global.botnumber || global.botNumberCode
-try { (global.setPairingStatus || (()=>{}))('idle', 'Panel listo. Ingresa tu número para generar el código.', { number: String(phoneNumber||'').replace(/\D/g,'') ? '+'+String(phoneNumber).replace(/\D/g,'') : '' }) } catch {}
+console.log(chalk.gray('[BOTCRAFT] Iniciando...'))
+let phoneNumber = global.botnumber || global.botNumberCode
 const methodCodeQR = false
 const methodCode = true
 const MethodMobile = process.argv.includes("mobile")
@@ -176,170 +157,100 @@ const filterStrings = [
 console.info = () => {} 
 console.debug = () => {} 
 ['log', 'warn', 'error'].forEach(methodName => redefineConsoleMethod(methodName, filterStrings))
+// ===== BOTCRAFT ACADEMY | PAIRING PROPIO (simple, sin QR) =====
+// 1) Pide número  2) Genera código real de 8 dígitos con Baileys  3) Muestra y guarda sesión
 const usePairingCode = true
-let connectionOptions = {
-logger: pino({ level: 'silent' }),
-printQRInTerminal: false,
-mobile: MethodMobile,
-browser: Browsers.ubuntu('Chrome'),
-auth: {
-creds: state.creds,
-keys: makeCacheableSignalKeyStore(state.keys, Pino({ level: "fatal" }).child({ level: "fatal" })),
-},
-markOnlineOnConnect: true,
-generateHighQualityLinkPreview: true,
-syncFullHistory: false,
-getMessage: async (clave) => {
-let jid = jidNormalizedUser(clave.remoteJid)
-let msg = await store.loadMessage(jid, clave.id)
-return msg?.message || ""
-},
-msgRetryCounterCache,
-msgRetryCounterMap,
-defaultQueryTimeoutMs: undefined,
-version,
+
+async function crearSocket() {
+  const { state, saveCreds } = await useMultiFileAuthState(global.authFile)
+  global.saveCreds = saveCreds
+  const connectionOptions = {
+    version,
+    logger: pino({ level: 'silent' }),
+    printQRInTerminal: false,
+    browser: Browsers.ubuntu('Chrome'),
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, Pino({ level: "fatal" }).child({ level: "fatal" })),
+    },
+    markOnlineOnConnect: true,
+    generateHighQualityLinkPreview: true,
+    syncFullHistory: false,
+    getMessage: async (clave) => {
+      let jid = jidNormalizedUser(clave.remoteJid)
+      let msg = await store.loadMessage(jid, clave.id)
+      return msg?.message || ""
+    },
+    msgRetryCounterCache,
+    msgRetryCounterMap,
+    defaultQueryTimeoutMs: undefined,
+  }
+  global.connectionOptions = connectionOptions
+  const sock = makeWASocket(connectionOptions)
+  sock.ev.on('creds.update', saveCreds)
+  return sock
 }
-global.conn = makeWASocket(connectionOptions)
+
+global.conn = await crearSocket()
 let conn = global.conn
-// Bind básicos inmediatos (reloadHandler volverá a enlazar después)
-try { conn.ev.on('connection.update', (u) => connectionUpdate(u)) } catch {}
-try { conn.ev.on('creds.update', saveCreds) } catch {}
 
-// ===== BOTCRAFT ACADEMY PAIRING SYSTEM (nuevo) =====
-global.pairing = { ...(global.pairing || {}), status: 'idle', message: 'Listo para vincular.', number: global.pairing?.number || '', code: global.pairing?.code || '', updatedAt: Date.now(), error: '' }
-const setPairingStatus = (status, message = '', extra = {}) => {
-  global.pairing = { ...(global.pairing || {}), status, message, updatedAt: Date.now(), error: status === 'error' ? (extra.error || message) : '', ...extra }
-  try { fs.writeFileSync('./pairing-status.json', JSON.stringify(global.pairing, null, 2)) } catch {}
-}
-global.setPairingStatus = setPairingStatus
-let pairingNumber = null
-let pairingInFlight = false
+let pairingNumber = (process.env.PAIRING_NUMBER || process.env.BOT_NUMBER || '').toString().replace(/\D/g, '')
+let pairingMostrado = false
 
-async function waitForSocketReady(timeoutMs = 15000) {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
-    const c = global.conn
-    const wsOpen = c?.ws?.socket?.readyState === 1
-    const connecting = c?.ws?.isConnecting
-    if (wsOpen || connecting || c?.user) return true
-    await new Promise(r => setTimeout(r, 500))
-  }
-  return false
-}
-
-async function requestPairingCode(forceNew = false) {
-  if (!pairingNumber) { setPairingStatus('error', 'Falta el número telefónico.', { error: 'Falta el número telefónico.' }); return { ok:false, error:'Falta el número telefónico.' }; }
-  if (global.conn?.authState?.creds?.registered) { setPairingStatus('connected', 'Dispositivo ya vinculado.', { code: '' }); return { ok:true, already:true }; }
-  if (pairingInFlight && !forceNew) return { ok:false, error:'Ya se está generando un código. Espera...' };
-  pairingInFlight = true
-  setPairingStatus('generating', 'Generando código de vinculación desde WhatsApp...', { number: '+' + pairingNumber, code: '' })
+async function mostrarCodigoPairing() {
   try {
-    const ready = await waitForSocketReady(25000)
-    if (!ready) console.log(chalk.yellow('[PAIRING] Socket tardó en estar listo, intentando igual...'))
-    await new Promise(r => setTimeout(r, 2500))
-    const conn = global.conn
-    if (conn?.authState?.creds?.registered) { setPairingStatus('connected', 'Dispositivo ya vinculado.', { code: '' }); return { ok:true, already:true }; }
-    // Código real generado por WhatsApp/Baileys (nunca aleatorio)
-    let code = await global.conn.requestPairingCode(pairingNumber)
-    code = (String(code || '').match(/.{1,4}/g)?.join('-') || String(code || '')).toUpperCase()
-    if (!code) throw new Error('WhatsApp no devolvió un código válido.')
-    try { fs.writeFileSync('./ultimo-codigo.txt', code + '\n') } catch {}
-    try { spawnSync('termux-clipboard-set', [code], { stdio: 'ignore' }); } catch {}
-    setPairingStatus('waiting', 'Código generado. Esperando vinculación en WhatsApp...', { number: '+' + pairingNumber, code })
-    console.log('')
-    console.log(chalk.hex('#C8A84B').bold('╔══════════════════════════════════════════════╗'))
-    console.log(chalk.hex('#C8A84B').bold('║') + chalk.white.bold('      BOTCRAFT ACADEMY · VINCULACIÓN          ') + chalk.hex('#C8A84B').bold('║'))
-    console.log(chalk.hex('#C8A84B').bold('╚══════════════════════════════════════════════╝'))
-    console.log(chalk.white('  Número : ') + chalk.hex('#7DD3A8').bold('+' + pairingNumber))
-    console.log(chalk.white('  Código : ') + chalk.hex('#F5D76E').bold(code))
-    console.log(chalk.gray('  Estado : Esperando vinculación en WhatsApp'))
-    console.log(chalk.gray('  Ingresa el código en: Dispositivos vinculados > Vincular con número'))
-    console.log('')
-    return { ok:true, code, number:'+' + pairingNumber }
-  } catch (e) {
-    const msg = e?.output?.statusCode ? `WhatsApp error ${e.output.statusCode}: ${e.message || 'No se pudo vincular el dispositivo'}` : (e?.message || String(e))
-    setPairingStatus('error', 'No se pudo generar el código. ' + msg, { error: msg, number: '+' + pairingNumber })
-    console.log(chalk.bold.red('Error generando código:'), msg)
-    return { ok:false, error: msg }
-  } finally {
-    pairingInFlight = false
-  }
-}
+    if (pairingMostrado || global.conn?.authState?.creds?.registered) return
+    if (!pairingNumber || pairingNumber.length < 8) return
+    pairingMostrado = true
 
-global.requestPairing = requestPairingCode
-global.pairingApi = {
-  getStatus: () => ({ ...global.pairing, registered: !!global.conn?.authState?.creds?.registered }),
-  requestCode: async (number) => {
-    const clean = String(number || '').replace(/\D/g,'')
-    if (!clean || clean.length < 8) return { ok:false, error:'Número inválido. Usa prefijo internacional, ej: 50369635962.' }
-    pairingNumber = clean
-    phoneNumber = '+' + clean
-    if (global.conn?.authState?.creds?.registered) { setPairingStatus('connected', 'El dispositivo ya está vinculado.', { number:'+'+clean }); return { ok:true, already:true }; }
-    return await requestPairingCode(true)
-  },
-  regenerate: async (number) => {
-    const clean = String(number || pairingNumber || '').replace(/\D/g,'')
-    if (!clean) return { ok:false, error:'No hay número para regenerar.' }
-    if (global.conn?.authState?.creds?.registered) return { ok:false, error:'Ya está vinculado. Borra la sesión si deseas vincular otro número.' }
-    pairingNumber = clean
-    phoneNumber = '+' + clean
-    pairingInFlight = false
-    setPairingStatus('generating', 'Regenerando código nuevo desde conexión real de WhatsApp...', { number:'+'+clean, code:'' })
-    try { global.conn?.ev?.removeAllListeners() } catch {}
-    try { global.conn?.ws?.close() } catch {}
-    try { rmSync('./' + authFile, { recursive: true, force: true }) } catch {}
-    try { mkdirSync('./' + authFile, { recursive: true }) } catch {}
-    const fresh = await useMultiFileAuthState(global.authFile)
-    saveCreds = fresh.saveCreds
-    global.saveCreds = fresh.saveCreds
-    state = fresh.state
-    connectionOptions = { ...connectionOptions, auth: { creds: fresh.state.creds, keys: makeCacheableSignalKeyStore(fresh.state.keys, Pino({ level: 'fatal' }).child({ level: 'fatal' })) } }
-    global.conn = makeWASocket(connectionOptions)
-    conn = global.conn
-    const conn2 = global.conn
-    try {
-      const h = global.__handler || (typeof handler !== 'undefined' ? handler : null)
-      if (h?.handler) {
-        conn2.handler = h.handler.bind(global.conn)
-        conn2.connectionUpdate = connectionUpdate.bind(global.conn)
-        conn2.credsUpdate = fresh.saveCreds.bind(global.conn, true)
-        global.saveCreds = fresh.saveCreds
-        conn2.ev.on('messages.upsert', conn2.handler)
-        conn2.ev.on('connection.update', conn2.connectionUpdate)
-        conn2.ev.on('creds.update', conn2.credsUpdate)
-      } else {
-        conn2.ev.on('connection.update', connectionUpdate.bind(global.conn))
-        conn2.ev.on('creds.update', fresh.saveCreds)
-      }
-    } catch (e) {
-      try { conn2.ev.on('connection.update', connectionUpdate.bind(global.conn)) } catch {}
-      try { conn2.ev.on('creds.update', fresh.saveCreds) } catch {}
+    // esperar a que el socket esté listo
+    const inicio = Date.now()
+    while (Date.now() - inicio < 20000) {
+      const ws = global.conn?.ws?.socket
+      if (ws?.readyState === 1 || global.conn?.user) break
+      await new Promise(r => setTimeout(r, 500))
     }
-    return await requestPairingCode(true)
+    await new Promise(r => setTimeout(r, 2000))
+
+    // Código real de WhatsApp (Baileys)
+    const code = await global.conn.requestPairingCode(pairingNumber)
+    const codigo = String(code || '').trim().toUpperCase()
+    if (!codigo) throw new Error('WhatsApp no devolvió código')
+
+    console.log('')
+    console.log(chalk.bold.green('┌──────────────────────────────────────────┐'))
+    console.log(chalk.bold.green('│') + chalk.bold.white('      BOTCRAFT ACADEMY · PAIRING CODE      ') + chalk.bold.green('│'))
+    console.log(chalk.bold.green('├──────────────────────────────────────────┤'))
+    console.log(chalk.bold.green('│') + chalk.white(' Número : ') + chalk.cyanBright(('+' + pairingNumber).padEnd(31)) + chalk.bold.green('│'))
+    console.log(chalk.bold.green('│') + chalk.white(' Código : ') + chalk.yellowBright.bold(codigo.padEnd(31)) + chalk.bold.green('│'))
+    console.log(chalk.bold.green('└──────────────────────────────────────────┘'))
+    console.log(chalk.gray('WhatsApp > Dispositivos vinculados > Vincular con número de teléfono'))
+    console.log(chalk.gray('Ingresa el código de 8 dígitos. La sesión se guardará al conectar.'))
+    console.log('')
+
+    try { fs.writeFileSync('./ultimo-codigo.txt', codigo + '\n') } catch {}
+  } catch (e) {
+    pairingMostrado = false
+    console.log(chalk.red('[BOTCRAFT] No se pudo generar el código:'), e?.message || e)
+    console.log(chalk.yellow('Tip: verifica internet, borra la carpeta ' + global.authFile + ' y ejecuta: node index.js'))
   }
 }
 
-
-if (!fs.existsSync(`./${authFile}/creds.json`) && !global.conn.authState.creds.registered) {
-  const prefilled = String(global.botnumber || phoneNumber || '').replace(/\D/g, '')
-  if (prefilled) {
-    pairingNumber = prefilled
-    phoneNumber = '+' + prefilled
-    setPairingStatus('generating', 'Número detectado. Generando código real de WhatsApp...', { number: '+' + prefilled })
-    setTimeout(() => { global.requestPairing?.(true).catch?.(console.error) }, 4000)
-  } else {
-    let addNumber
-    do {
-      phoneNumber = await question(chalk.bgBlack(chalk.bold.greenBright(`Ingresa tu número de WhatsApp con código de país.\n${chalk.bold.yellowBright("Ejemplo: 50369635962")}\n${chalk.bold.magentaBright('---> ')}`)))
-      phoneNumber = (phoneNumber || '').replace(/\D/g,'')
-      if (phoneNumber) addNumber = phoneNumber
-    } while (!addNumber)
-    phoneNumber = '+' + addNumber
-    try { rl.close() } catch {}
-    pairingNumber = addNumber
-    setPairingStatus('generating', 'Número recibido. Generando código real de WhatsApp...', { number:'+'+addNumber })
-    setTimeout(() => { global.requestPairing?.(true).catch?.(console.error) }, 2000)
+// Pedir número SOLO si no hay sesión registrada
+if (!global.conn.authState.creds.registered) {
+  if (!pairingNumber || pairingNumber.length < 8) {
+    let numero = ''
+    while (!numero || numero.length < 8) {
+      numero = (await question(chalk.green('\nBOTCRAFT ACADEMY\nIngresa tu número de WhatsApp con prefijo país\nEjemplo: 50369635962\nNúmero: '))).replace(/\D/g, '')
+      if (!numero || numero.length < 8) console.log(chalk.red('Número inválido. Usa prefijo país, solo dígitos.'))
+    }
+    pairingNumber = numero
   }
+  try { rl.close() } catch {}
+  console.log(chalk.cyan('[BOTCRAFT] Generando código de vinculación de 8 dígitos para +' + pairingNumber + ' ...'))
+  setTimeout(() => { mostrarCodigoPairing().catch(console.error) }, 3000)
+} else {
+  console.log(chalk.green('[BOTCRAFT] Sesión ya guardada. Conectando sin pedir código...'))
 }
 
 conn.isInit = false
@@ -349,6 +260,7 @@ if (!opts['test']) {
 if (global.db) setInterval(async () => {
 if (global.db.data) await global.db.write()
 if (opts['autocleartmp'] && (global.support || {}).find) (tmp = [os.tmpdir(), 'tmp', "BotcraftJadiBot"], tmp.forEach(filename => cp.spawn('find', [filename, '-amin', '2', '-type', 'f', '-delete'])))}, 30 * 1000)}
+// server web desactivado
 async function getMessage(key) {
 if (store) {
 } return {
@@ -357,63 +269,50 @@ conversation: 'SimpleBot',
 async function connectionUpdate(update) {  
 const {connection, lastDisconnect, isNewLogin, qr} = update
 global.stopped = connection
-const conn = global.conn
 if (isNewLogin) conn.isInit = true
-if (qr && usePairingCode && !conn?.authState?.creds?.registered && typeof global.requestPairing === 'function') {
-  console.log(chalk.cyan('Solicitando código de vinculación...'))
-  setTimeout(() => { global.requestPairing().catch(console.error) }, 2500)
-}
-if (connection === 'connecting' && usePairingCode && !conn?.authState?.creds?.registered && typeof global.requestPairing === 'function') {
-  if ((global.pairing?.status === 'idle' || global.pairing?.status === 'error') && pairingNumber) {
-    setTimeout(() => { global.requestPairing().catch(console.error) }, 4000)
-  }
+// BOTCRAFT ACADEMY pairing (nuevo): generar código real cuando la conexión esté lista
+if ((connection === 'connecting' || qr) && usePairingCode && !global.conn?.authState?.creds?.registered && !pairingMostrado && pairingNumber) {
+  setTimeout(() => { mostrarCodigoPairing().catch(console.error) }, 2000)
 }
 const code = lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.output?.payload?.statusCode
-if (code && code !== DisconnectReason.loggedOut && global.conn?.ws?.socket == null && conn?.authState?.creds?.registered) {
-  await global.reloadHandler(true).catch(console.error)
-  global.timestamp.connect = new Date
+if (code && code !== DisconnectReason.loggedOut && conn?.ws.socket == null) {
+await global.reloadHandler(true).catch(console.error)
+
+global.timestamp.connect = new Date
 }
 if (global.db.data == null) loadDatabase()
 /* QR desactivado: solo código de 8 dígitos */
 if (connection == 'open') {
-  setPairingStatus('connected', 'Dispositivo vinculado y conectado correctamente.', { number: pairingNumber ? ('+'+pairingNumber) : (global.pairing?.number||'') , code: '' })
-  console.log(chalk.bold.greenBright(`\n❒⸺⸺⸺⸺【• BOTCRAFT ACADEMY •】⸺⸺⸺⸺❒\n│\n│ 🟢 Conectado a WhatsApp exitosamente.\n│\n❒⸺⸺⸺⸺【• CONECTADO •】⸺⸺⸺⸺❒`))
-}
+console.log(chalk.bold.greenBright(`\n========================================\n  BOTCRAFT ACADEMY\n  ✅ Conectado a WhatsApp y sesión guardada\n========================================\n`))}
 let reason = new Boom(lastDisconnect?.error)?.output?.statusCode
 if (connection === 'close') {
-  const registered = !!conn?.authState?.creds?.registered
-  if (!registered && global.pairing?.status !== 'generating') {
-    const reasonText = reason || 'desconocida'
-    setPairingStatus('error', 'No se pudo vincular el dispositivo (código ' + reasonText + '). Pulsa "Regenerar código" para intentar de nuevo.', { error: String(reasonText) })
-  }
-  if (reason === DisconnectReason.badSession) {
-    console.log(chalk.bold.yellow(`⚠️ Sesión inválida. Borra ${global.authFile} o usa "Regenerar código".`))
-    if (!registered) setPairingStatus('error', 'Sesión inválida. Regenera el código para crear una sesión nueva.', { error: 'bad_session' })
-  } else if (reason === DisconnectReason.connectionClosed) {
-    console.log(chalk.bold.magentaBright("⚠️ Conexión cerrada."))
-    if (registered) await global.reloadHandler(true).catch(console.error)
-  } else if (reason === DisconnectReason.connectionLost) {
-    console.log(chalk.bold.blueBright("⚠️ Conexión perdida con el servidor."))
-    if (registered) await global.reloadHandler(true).catch(console.error)
-  } else if (reason === DisconnectReason.connectionReplaced) {
-    console.log(chalk.bold.yellowBright("⚠️ Conexión reemplazada por otra sesión. Cierra la otra sesión."))
-  } else if (reason === DisconnectReason.loggedOut) {
-    console.log(chalk.bold.redBright(`⚠️ Sesión cerrada por WhatsApp (401). Borra ${global.authFile} y genera un código nuevo.`))
-    try { fs.rmSync('./' + authFile, { recursive: true, force: true }) } catch {}
-    if (!registered) setPairingStatus('error', 'WhatsApp cerró la sesión (401). Genera un código nuevo desde el panel.', { error: 'logged_out' })
-    // No recargar en bucle cuando no está registrado; el usuario debe regenerar.
-  } else if (reason === DisconnectReason.restartRequired) {
-    console.log(chalk.bold.cyanBright("🌸 Reinicio requerido por WhatsApp, reconectando..."))
-    await global.reloadHandler(true).catch(console.error)
-  } else if (reason === DisconnectReason.timedOut) {
-    console.log(chalk.bold.yellowBright("⌛ Tiempo de conexión agotado."))
-    if (registered) await global.reloadHandler(true).catch(console.error)
-  } else {
-    console.log(chalk.bold.redBright(`⚠️ Desconexión: ${reason || 'desconocida'}`))
-    if (registered) await global.reloadHandler(true).catch(console.error)
-    else console.log(chalk.bold.yellow('Vinculación no completada. Abre el panel y pulsa "Regenerar código".'))
-  }
+if (reason === DisconnectReason.badSession) {
+console.log(chalk.bold.cyanBright("⚠️ SIN CONEXIÓN, BORRE LA CARPETA ${global.authFile} Y ESCANEA EL CÓDIGO QR ⚠️"))
+} else if (reason === DisconnectReason.connectionClosed) {
+console.log(chalk.bold.magentaBright("╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☹\n┆ ⚠️ CONEXION CERRADA, RECONECTANDO....\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☹"))
+await global.reloadHandler(true).catch(console.error)
+} else if (reason === DisconnectReason.connectionLost) {
+console.log(chalk.bold.blueBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☂\n┆ ⚠️ CONEXIÓN PERDIDA CON EL SERVIDOR, RECONECTANDO....\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ☂`))
+await global.reloadHandler(true).catch(console.error)
+} else if (reason === DisconnectReason.connectionReplaced) {
+console.log(chalk.bold.yellowBright("╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✗\n┆ ⚠️ CONEXIÓN REEMPLAZADA, SE HA ABIERTO OTRA NUEVA SESION, POR FAVOR, CIERRA LA SESIÓN ACTUAL PRIMERO.\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✗"))
+} else if (reason === DisconnectReason.loggedOut) {
+console.log(chalk.bold.redBright(`\n⚠️ SIN CONEXIÓN, BORRE LA CARPETA ${global.authFile} Y ESCANEA EL CÓDIGO QR ⚠️`))
+await global.reloadHandler(true).catch(console.error)
+} else if (reason === DisconnectReason.restartRequired) {
+console.log(chalk.bold.cyanBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✓\n┆ 🌸 CONECTANDO AL SERVIDOR...\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ✓`))
+await global.reloadHandler(true).catch(console.error)
+} else if (reason === DisconnectReason.timedOut) {
+console.log(chalk.bold.yellowBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ▸\n┆ ⌛ TIEMPO DE CONEXIÓN AGOTADO, RECONECTANDO....\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ▸`))
+await global.reloadHandler(true).catch(console.error) //process.send('reset')
+} else {
+console.log(chalk.bold.redBright(`\n⚠️❗ RAZON DE DESCONEXIÓN DESCONOCIDA: ${reason || 'No encontrado'} >> ${connection || 'No encontrado'}`))
+if (conn?.authState?.creds?.registered) {
+  await global.reloadHandler(true).catch(console.error)
+} else {
+  console.log(chalk.bold.yellow('Esperando vinculación... mantén el proceso abierto e ingresa el código si ya fue mostrado.'))
 }
+}}
 }
 process.on('uncaughtException', console.error);
 
@@ -457,7 +356,6 @@ console.error(chalk.bold.cyanBright(`🥀 Error al iniciar Botcraft Bot: `, erro
 
 let isInit = true;
 let handler = await import('./handler.js');
-global.__handler = handler;
 global.reloadHandler = async function(restatConn) {
 try {
 const Handler = await import(`./handler.js?update=${Date.now()}`).catch(console.error);
@@ -467,23 +365,22 @@ console.error(e);
 }
 if (restatConn) {
 const oldChats = global.conn.chats;
-try {
-global.conn.ws.close();
-} catch { }
-conn.ev.removeAllListeners();
-global.conn = makeWASocket(connectionOptions, {chats: oldChats});
+try { global.conn.ws.close(); } catch { }
+try { conn.ev.removeAllListeners(); } catch {}
+global.conn = await crearSocket()
+global.conn.chats = oldChats
 conn = global.conn;
 isInit = true;
 }
 if (!isInit) {
-conn.ev.off('messages.upsert', conn.handler)
-conn.ev.off('connection.update', conn.connectionUpdate)
-conn.ev.off('creds.update', conn.credsUpdate)
+try { conn.ev.off('messages.upsert', conn.handler) } catch {}
+try { conn.ev.off('connection.update', conn.connectionUpdate) } catch {}
+try { conn.ev.off('creds.update', conn.credsUpdate) } catch {}
 }
 
 conn.handler = handler.handler.bind(global.conn)
 conn.connectionUpdate = connectionUpdate.bind(global.conn)
-conn.credsUpdate = (global.saveCreds || saveCreds).bind(global.conn, true)
+conn.credsUpdate = (global.saveCreds || ((...a)=>a)).bind(global.conn, true)
 
 const currentDateTime = new Date()
 const messageDateTime = new Date(conn.ev)
